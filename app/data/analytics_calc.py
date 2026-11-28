@@ -79,12 +79,17 @@ def plan_semester(major: str, prior_cgpa, prior_attempted, courses: list, target
         att = _num(c.get("attendance"), 85.0)
         mark, p = a["mark"], a["p_fail"]
         mark2, p2 = max(mark, b["mark"]), min(p, b["p_fail"])           # attending more is never predicted to hurt
+        barred = grading.is_barred(att)
+        e_points = grading.expected_points(mark, sd)
+        if barred:                     # UTAS rule: absence over 20% -> barred -> F, whatever the marks would be
+            p, e_points = 1.0, 0.0
         rows.append({
             "course_code": c["course_code"], "course_name": info["course_name"], "credits": info["credit_hours"],
-            "attendance": att, "attempt": c.get("attempt", 1),
+            "attendance": att, "attempt": c.get("attempt", 1), "barred": barred,
+            "near_limit": not barred and att < grading.NEAR_LIMIT_ATTENDANCE,
             "tier": st.get("tier", "Medium"), "difficulty": st.get("difficulty"), "class_mean": st.get("mean_mark"),
             "class_fail": st.get("fail_rate"),
-            "mark": round(mark, 1), "grade": grading.letter_for(mark), "e_points": grading.expected_points(mark, sd),
+            "mark": round(mark, 1), "grade": "F" if barred else grading.letter_for(mark), "e_points": e_points,
             "p_fail": p, "mark_att": round(mark2, 1), "e_points_att": grading.expected_points(mark2, sd), "p_fail_att": p2,
         })
 
@@ -117,7 +122,7 @@ def plan_semester(major: str, prior_cgpa, prior_attempted, courses: list, target
             "sgpa_att": sgpa_att, "cgpa_att": cgpa_att, "p_any_fail": p_any, "prior_cgpa": prior_cgpa,
             "prior_attempted": prior_attempted, "prior_quality": prior_quality, "withdraw": withdraw, "sd": sd,
             "target": target, "needed_sgpa": needed, "reachable": reachable,
-            "models": predictor.model_labels("during"),
+            "models": predictor.model_labels("during"), "barred": [r for r in rows if r["barred"]],
             "hard_courses": [r for r in rows if r["tier"] == "Hard"]}
     plan["calculations"] = _calculations(plan)
     plan["suggestions"] = _suggestions(plan)
@@ -161,6 +166,11 @@ def _calculations(p) -> list:
     add("risk", "Chance of failing at least one course", _pct(p["p_any_fail"]),
         "P(at least one F) = 1 - product of (1 - P(fail) of each course)",
         f"1 - {p_terms} = {p['p_any_fail']:.2f}", "A failed course (below C) earns 0 points and must be repeated.")
+    if p["barred"]:
+        add("barred", "Barring rule (absence over 20%)", ", ".join(r["course_name"] for r in p["barred"]) + ": barred",
+            f"If attendance < {grading.MIN_ATTENDANCE:.0f}% (absence > {grading.MAX_ABSENCE:.0f}%): grade = F, P(fail) = 1, grade points = 0",
+            "; ".join(f"{r['course_name']}: {r['attendance']:.0f}% < {grading.MIN_ATTENDANCE:.0f}%" for r in p["barred"]),
+            "This is a university rule, not a prediction: it overrides the model.")
 
     hard = sorted(rows, key=lambda r: -(r["difficulty"] if r["difficulty"] is not None else -99))
     d = hard[0]
@@ -201,7 +211,22 @@ def _suggestions(p) -> list:
     def add(priority, title, text, why):
         out.append({"priority": priority, "title": title, "text": text, "why": why})
 
-    risky = [w for w in p["withdraw"] if w["p_fail"] >= WITHDRAW_MIN_P_FAIL and w["d_cgpa"] >= WITHDRAW_MIN_GAIN]
+    for r in p["barred"]:
+        add("high", f"Barred from {r['course_name']}: absence over {grading.MAX_ABSENCE:.0f}%",
+            f"Your attendance is {r['attendance']:.0f}%, so you have missed more than {grading.MAX_ABSENCE:.0f}% of classes. "
+            f"Under the UTAS rule you are barred from this course and it is counted as an F (0 points for {r['credits']} credits), "
+            "even if your marks are good. Speak to your academic advisor now about your options, such as withdrawing before the deadline.",
+            f"attendance {r['attendance']:.0f}% < {grading.MIN_ATTENDANCE:.0f}% -> barred -> P(fail) = 1.00")
+    for r in rows:
+        if r["near_limit"]:
+            add("high", f"Close to being barred in {r['course_name']}",
+                f"Your attendance is {r['attendance']:.0f}%. If it falls below {grading.MIN_ATTENDANCE:.0f}% "
+                f"(more than {grading.MAX_ABSENCE:.0f}% absence) you will be barred and fail the course automatically. Do not miss more classes.",
+                f"attendance {r['attendance']:.0f}% is within {grading.NEAR_LIMIT_ATTENDANCE - grading.MIN_ATTENDANCE:.0f} points of the {grading.MIN_ATTENDANCE:.0f}% limit")
+
+    barred_codes = {r["course_code"] for r in p["barred"]}      # already covered by the barred message above
+    risky = [w for w in p["withdraw"] if w["p_fail"] >= WITHDRAW_MIN_P_FAIL and w["d_cgpa"] >= WITHDRAW_MIN_GAIN
+             and w["course_code"] not in barred_codes]
     by_code = {r["course_code"]: r for r in rows}
     if risky:
         w = risky[0]
@@ -228,13 +253,13 @@ def _suggestions(p) -> list:
                 f"{r['credits']} credits, while a withdrawal (W) is not counted in your GPA. Withdrawing lifts your expected CGPA from {p['cgpa']:.2f} to {w['cgpa']:.2f} ({w['d_cgpa']:+.2f}).{compare or ' '}"
                 f"The cost: you earn {r['credits']} fewer credits now and must take the course again later.{cost} Check the official withdrawal deadline.",
                 f"CGPA {p['cgpa']:.2f} -> {w['cgpa']:.2f}; P(fail) = {w['p_fail']:.2f}")
-    elif len(rows) >= 2:
+    elif len(rows) >= 2 and not barred_codes:
         worst = max(rows, key=lambda r: r["p_fail"])
         add("good", "No course needs to be withdrawn",
             f"Every course is expected to pass. The riskiest is {worst['course_name']} ({_pct(worst['p_fail'])} chance of failing), "
             "and withdrawing a course you are likely to pass would only cost credits.", f"max P(fail) = {worst['p_fail']:.2f}")
 
-    shown = {risky[0]["course_code"]} if risky else set()
+    shown = ({risky[0]["course_code"]} if risky else set()) | barred_codes
     gains = []
     for r in rows:
         if r["attendance"] < 85 and r["course_code"] not in shown:

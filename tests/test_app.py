@@ -141,15 +141,41 @@ def test_withdrawing_a_likely_failure_is_recommended():
             {"course_code": "MATH102", "attendance": 45, "attempt": 1}, {"course_code": "PHYS102", "attendance": 95, "attempt": 1},
             {"course_code": "ENG102", "attendance": 95, "attempt": 1}, {"course_code": "ARB101", "attendance": 95, "attempt": 1}])
     assert plan["withdraw"] and plan["withdraw"][0]["course_code"] == "MATH102" and plan["withdraw"][0]["d_cgpa"] > 0
-    assert any("withdraw" in s["title"].lower() or "attendance" in s["title"].lower() for s in plan["suggestions"])
+    # 45% attendance is over 20% absence, so the barring message replaces the withdraw/attendance advice
+    assert any(s["title"].startswith("Barred from") for s in plan["suggestions"])
+
+
+def test_barring_rule_over_20_percent_absence():
+    assert grading.is_barred(79.9) and grading.is_barred(50)
+    assert not grading.is_barred(80) and not grading.is_barred(95)          # exactly 20% absence is still allowed
+    from app.data.analytics_calc import plan_semester
+    from app import create_app
+    app = create_app("development")
+    with app.app_context():
+        plan = plan_semester("Engineering", 3.5, 40, [
+            {"course_code": "MATH102", "attendance": 75, "attempt": 1}, {"course_code": "PHYS102", "attendance": 82, "attempt": 1},
+            {"course_code": "ENG102", "attendance": 95, "attempt": 1}])
+    by = {c["course_code"]: c for c in plan["courses"]}
+    barred = by["MATH102"]
+    assert barred["barred"] and barred["p_fail"] == 1.0 and barred["grade"] == "F" and barred["e_points"] == 0.0
+    assert plan["p_any_fail"] == 1.0 and [c["course_code"] for c in plan["barred"]] == ["MATH102"]
+    assert by["PHYS102"]["near_limit"] and not by["PHYS102"]["barred"] and by["PHYS102"]["p_fail"] < 1.0
+    assert not by["ENG102"]["near_limit"] and not by["ENG102"]["barred"]
+    titles = [s["title"] for s in plan["suggestions"]]
+    assert any(t.startswith("Barred from") for t in titles)
+    assert any(t.startswith("Close to being barred") for t in titles)
+    assert any(c["key"] == "barred" for c in plan["calculations"])
 
 
 def test_planner_page_loads_and_calculates(client):
     assert client.get("/predictions/").status_code == 200
     form = {"csrf_token": _csrf(client), "major": "Engineering", "prior_cgpa": "2.4", "prior_credits": "45", "target": "2.6",
-            "course_0": "MATH102", "attendance_0": "60", "course_1": "PHYS102", "attendance_1": "85", "course_2": "ENG102", "attendance_2": "90"}
+            "course_0": "MATH102", "attendance_0": "82", "course_1": "PHYS102", "attendance_1": "85", "course_2": "ENG102", "attendance_2": "90"}
     html = client.post("/predictions/", data=form).get_data(as_text=True)
     assert "Expected SGPA" in html and "withdraw" in html.lower() and "alert-danger" not in html
+    form["attendance_0"] = "70"                                              # 30% absence -> barred
+    html = client.post("/predictions/", data=form).get_data(as_text=True)
+    assert "Barred" in html and "alert-danger" in html
 
 
 def test_planner_rejects_bad_input(client):

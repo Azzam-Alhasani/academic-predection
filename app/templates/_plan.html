@@ -7,18 +7,28 @@
   <div class="col-6 col-md-3"><div class="card stat-card h-100"><div class="card-body"><div class="stat-value">{{ (plan.p_any_fail * 100)|round|int }}%</div><div class="stat-label">Chance of failing at least one course</div></div></div></div>
 </div>
 
+{% if plan.barred %}
+<div class="alert alert-danger mt-3 mb-0" role="alert">
+  <strong><i class="fa-solid fa-ban me-1" aria-hidden="true"></i>Barred: {{ plan.barred|map(attribute='course_name')|join(', ') }}.</strong>
+  Absence is over 20% (attendance below 80%), so under the UTAS rule {{ 'this course counts' if plan.barred|length == 1 else 'these courses count' }} as an <strong>F</strong>, whatever the marks.
+  The GPA figures above already include this. Speak to your academic advisor.
+</div>
+{% endif %}
+
 <div class="card mt-3"><div class="card-header">Courses this semester, compared with each other</div>
   <div class="table-responsive"><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Course</th><th>Cr</th><th>Difficulty</th><th>Class mean</th><th>Attendance</th><th>Expected mark</th><th>Chance of F</th><th>With 90% attendance</th></tr></thead><tbody>
     {% for c in plan.courses %}<tr>
       <td>{{ c.course_name }}{% if c.attempt > 1 %} <span class="badge text-bg-secondary">retake</span>{% endif %}</td><td>{{ c.credits }}</td>
       <td><span class="badge text-bg-{{ tier_color[c.tier] }}">{{ c.tier }}</span> <span class="small text-muted">{{ '%.1f'|format(c.difficulty) }}</span></td>
-      <td>{{ '%.0f'|format(c.class_mean) }}%</td><td>{{ '%.0f'|format(c.attendance) }}%</td>
-      <td><strong>{{ '%.0f'|format(c.mark) }}%</strong> <span class="text-muted">({{ c.grade }})</span></td>
+      <td>{{ '%.0f'|format(c.class_mean) }}%</td>
+      <td>{{ '%.0f'|format(c.attendance) }}%{% if c.barred %} <span class="badge text-bg-danger">Barred</span>{% elif c.near_limit %} <span class="badge text-bg-warning" title="Below 80% means barred">Near limit</span>{% endif %}</td>
+      <td>{% if c.barred %}<strong class="text-danger">F</strong> <span class="small text-muted">(barred)</span>{% else %}<strong>{{ '%.0f'|format(c.mark) }}%</strong> <span class="text-muted">({{ c.grade }})</span>{% endif %}</td>
       <td class="{{ 'text-danger fw-semibold' if c.p_fail >= 0.3 }}">{{ (c.p_fail * 100)|round|int }}%</td>
       <td class="small">{{ '%.0f'|format(c.mark_att) }}% · {{ (c.p_fail_att * 100)|round|int }}% fail</td></tr>{% endfor %}
     </tbody></table></div>
-  <div class="card-footer small text-muted">Difficulty compares each course with the marks students normally get in their other courses (Hard = the toughest third).
+  <div class="card-footer small text-muted">Attendance below 80% (more than 20% absence) means the student is barred and gets an F.
+    Difficulty compares each course with the marks students normally get in their other courses (Hard = the toughest third).
     Expected marks are usually within about ±{{ '%.0f'|format(plan.sd) }} marks of the real result.
     <a href="{{ url_for('predictions.model_selection') }}">How are these predicted?</a></div>
 </div>

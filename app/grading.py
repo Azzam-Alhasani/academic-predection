@@ -51,6 +51,12 @@ LIGHT_LOAD, NORMAL_MAX = 12, 18
 ATTENDANCE_BANDS = [(90, "90-100%"), (80, "80-89%"), (70, "70-79%"), (0, "Below 70%")]
 ATTENDANCE_ORDER = [b[1] for b in reversed(ATTENDANCE_BANDS)]
 
+# UTAS rule: a student whose absence EXCEEDS 20% in a course is barred (debarred) from it and fails it.
+# So attendance below 80% = barred; exactly 80% is still allowed.
+MAX_ABSENCE = 20.0
+MIN_ATTENDANCE = 100.0 - MAX_ABSENCE          # 80%
+NEAR_LIMIT_ATTENDANCE = 85.0                  # 80-85%: allowed, but close to being barred
+
 
 def grade_for(mark) -> dict:
     """Letter, grade points and description for a 0-100 mark."""
@@ -109,6 +115,11 @@ def attendance_band(att) -> str:
         if att >= minimum:
             return label
     return ATTENDANCE_BANDS[-1][1]
+
+
+def is_barred(attendance) -> bool:
+    """True when absence is over 20% (attendance below 80%): the student is barred and fails the course."""
+    return _num(attendance) < MIN_ATTENDANCE
 
 
 def next_grade_up(mark):
