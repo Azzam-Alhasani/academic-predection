@@ -178,6 +178,20 @@ def test_planner_page_loads_and_calculates(client):
     assert "Barred" in html and "alert-danger" in html
 
 
+def test_planner_lists_and_accepts_only_the_selected_majors_courses(client):
+    form = {"csrf_token": _csrf(client), "major": "Engineering", "prior_cgpa": "", "prior_credits": "",
+            "course_0": "EGR101", "attendance_0": "90", "course_1": "BUS101", "attendance_1": "90"}
+    html = client.post("/predictions/", data=form).get_data(as_text=True)
+    assert "Choose courses from the Engineering list." in html            # a Business course is refused
+    form_part = html.split("data-planner", 1)[1].split("</form>", 1)[0]
+    form_part = form_part.split("<select name=\"course_0\"", 1)[1]       # skip the data-catalogue JSON
+    assert 'value="EGR101"' in form_part and 'value="ENG101"' in form_part   # own + general courses
+    assert 'value="BUS101"' not in form_part and 'value="DES101"' not in form_part
+    form.update(course_1="ENG101")
+    html = client.post("/predictions/", data=form).get_data(as_text=True)
+    assert "Expected SGPA" in html and "alert-danger" not in html
+
+
 def test_planner_rejects_bad_input(client):
     base = {"csrf_token": _csrf(client), "major": "Engineering", "course_0": "MATH102", "attendance_0": "150"}
     assert "between 0 and 100" in client.post("/predictions/", data=base).get_data(as_text=True)
@@ -191,9 +205,11 @@ def test_planner_rejects_bad_input(client):
 def test_plain_language_pages_render(client):
     _login(client, "teacher", "correct-horse2")
     page = client.get("/predictions/selection").get_data(as_text=True)
-    assert "How the predictions work, in plain words" in page and "used by the website" in page
+    top, _, technical = page.partition('id="techDetails"')
+    assert "Chance of failing a course" in top
     for name in ("Logistic Regression", "Decision Tree", "Random Forest", "Gradient Boosting"):
-        assert name in page
+        assert name not in top and name in technical      # model names only in the technical details
+    assert "used by the website" in technical
     assert "Naive Bayes" not in page and "Neural Network" not in page
     rec = client.get("/recommendations/").get_data(as_text=True)
     assert "In plain words" in rec

@@ -13,11 +13,12 @@
 
   <div class="col-lg-5"><div class="card"><div class="card-header">Your semester</div><div class="card-body">
     {% if error %}<div class="alert alert-danger">{{ error }}</div>{% endif %}
-    <form method="POST">
+    <form method="POST" data-planner data-catalogue='{{ catalogue|tojson }}'>
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
       <div class="row g-2">
-        <div class="col-12"><label class="form-label">Major</label>
-          <select name="major" class="form-select">{% for m in majors %}<option {{ 'selected' if m == form.major }}>{{ m }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label" for="plannerMajor">Major</label>
+          <select name="major" id="plannerMajor" class="form-select" data-planner-major>{% for m in majors %}<option {{ 'selected' if m == form.major }}>{{ m }}</option>{% endfor %}</select>
+          <div class="form-text">The course lists below show only this major's courses and the general courses every student takes.</div></div>
         <div class="col-6"><label class="form-label">Current CGPA <span class="text-muted">(blank if new)</span></label>
           <input type="number" name="prior_cgpa" min="0" max="4" step="0.01" class="form-control" value="{{ form.prior_cgpa }}" /></div>
         <div class="col-6"><label class="form-label">Credits attempted so far</label>
@@ -25,12 +26,14 @@
         <div class="col-6"><label class="form-label">Target CGPA <span class="text-muted">(optional)</span></label>
           <input type="number" name="target" min="0" max="4" step="0.05" class="form-control" value="{{ form.target }}" /></div>
       </div>
-      <h6 class="mt-3">Courses this semester</h6>
+      <h6 class="mt-3 mb-1">Courses this semester</h6>
+      <p class="small text-muted mb-2">Pick each course and type your attendance so far (for example 90). Leave unused rows empty.</p>
+      <div class="alert alert-info small py-2 d-none" data-planner-note role="status"></div>
       {% for i in rows %}{% set r = form.rows[i] %}
       <div class="row g-2 mb-2">
-        <div class="col-8"><select name="course_{{ i }}" class="form-select form-select-sm"><option value="">- course {{ i + 1 }} -</option>
-          {% for g in groups %}<optgroup label="{{ g.major }}">{% for c in g.courses %}<option value="{{ c.course_code }}" {{ 'selected' if c.course_code == r.course_code }}>{{ c.course_name }} ({{ c.credit_hours }} cr)</option>{% endfor %}</optgroup>{% endfor %}</select></div>
-        <div class="col-4"><input type="number" name="attendance_{{ i }}" min="0" max="100" step="1" placeholder="Attend. %" class="form-control form-control-sm" value="{{ r.attendance }}" /></div>
+        <div class="col-8"><select name="course_{{ i }}" class="form-select form-select-sm" data-planner-course aria-label="Course {{ i + 1 }}"><option value="">- course {{ i + 1 }} -</option>
+          {% for g in groups %}<optgroup label="{{ g.label }}">{% for c in g.courses %}<option value="{{ c.course_code }}" {{ 'selected' if c.course_code == r.course_code }}>{{ c.course_name }} ({{ c.credit_hours }} cr)</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+        <div class="col-4"><input type="number" name="attendance_{{ i }}" min="0" max="100" step="1" placeholder="Attendance %" aria-label="Attendance % for course {{ i + 1 }}" class="form-control form-control-sm" value="{{ r.attendance }}" /></div>
       </div>{% endfor %}
       <button class="btn btn-primary mt-2 w-100"><i class="fa-solid fa-brain me-1"></i>Plan my semester</button>
     </form></div></div></div>

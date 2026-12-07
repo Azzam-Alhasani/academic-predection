@@ -48,7 +48,7 @@
     CGPA <strong>{{ '%.2f'|format(plan.cgpa) }} → {{ '%.2f'|format(plan.cgpa_att) }}</strong>.</p>
   <p class="small text-muted mb-0">Courses where you are already above 90% are left unchanged, and attending more is never predicted to lower a mark.</p></div></div>
 
-{% if plan.target %}
+{% if plan.target and plan.needed_sgpa is not none %}
 <div class="alert alert-{{ 'info' if plan.reachable else 'warning' }} mt-3 mb-0">
   To reach a CGPA of <strong>{{ '%.2f'|format(plan.target) }}</strong> you need an SGPA of about <strong>{{ '%.2f'|format(plan.needed_sgpa) }}</strong> this semester
   ({{ 'reachable: the maximum is 4.00' if plan.reachable else 'not reachable in one semester: it is above 4.00' }}).</div>
