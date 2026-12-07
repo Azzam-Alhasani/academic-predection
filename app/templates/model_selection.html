@@ -11,14 +11,46 @@
 {% else %}
 {% set dur = study.classification.during %}
 {% set models4 = dur.candidates|selectattr('complexity', 'gt', 0)|sort(attribute='complexity')|list %}
-{% set base_c = (dur.candidates|selectattr('complexity', 'equalto', 0)|list)[0] %}
+{% set chosen = (dur.tuned|selectattr('key', 'equalto', dur.selected)|list)[0] %}
 <div class="row g-4 mt-1">
   <div class="col-12"><div class="card"><div class="card-body">
-    <h5 class="mb-1">How the predictions work, in plain words</h5>
-    <p class="text-muted mb-0">The website predicts two things for every course: <strong>the chance of failing</strong> and <strong>the expected final mark</strong>.
-      To decide <em>how</em> to predict them, we tested {{ models4|length }} kinds of model, from the simplest to the most powerful, on the same student records and kept the one that worked best.</p>
+    <h5 class="mb-2"><i class="fa-solid fa-triangle-exclamation me-1 text-warning" aria-hidden="true"></i>Chance of failing a course</h5>
+    <p class="mb-2">For every course a student takes, the website estimates the <strong>chance of failing it</strong> (getting an F). It learns this from the results of past students.</p>
+    <p class="mb-1 fw-semibold">What it looks at</p>
+    <ul class="mb-3">
+      <li><strong>Your CGPA so far</strong>: the strongest sign.</li>
+      <li><strong>Your attendance</strong> in the course, once the semester has started. Below 80% means barred and an automatic F.</li>
+      <li><strong>How hard the course is</strong>, compared with the student's other courses.</li>
+    </ul>
+    <p class="mb-1 fw-semibold">How to read it</p>
+    <ul class="mb-0">
+      <li><span class="badge text-bg-success">under 30%</span> low risk &nbsp;
+          <span class="badge text-bg-danger">30% or more</span> at risk: talk to your advisor and attend every class.</li>
+      <li>The semester planner also shows what changes if you attend more or withdraw a course.</li>
+    </ul>
   </div></div></div>
 
+  <div class="col-md-6"><div class="card stat-card h-100"><div class="card-body">
+    <div class="stat-value">{{ (chosen.metrics.accuracy.mean * 100)|round|int }} / 100</div>
+    <div class="stat-label">course results where it was right about pass or fail</div></div></div></div>
+  <div class="col-md-6"><div class="card stat-card h-100"><div class="card-body">
+    <div class="stat-value">{{ (chosen.metrics.recall.mean * 10)|round|int }} / 10</div>
+    <div class="stat-label">students who ended up failing that it warned about in advance</div></div></div></div>
+
+  <div class="col-12"><div class="alert alert-warning small mb-0">
+    These numbers come from <strong>simulated</strong> student records, not real UTAS students. They show the system works; they are not a promise about real results.
+  </div></div>
+
+  <div class="col-12">
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#techDetails" aria-expanded="false" aria-controls="techDetails">
+      <i class="fa-solid fa-flask me-1"></i>Show the technical details (models compared, for staff and examiners)</button>
+  </div>
+</div>
+
+<div class="collapse" id="techDetails">
+<div class="row g-4 mt-1">
+  <div class="col-12"><h5 class="mb-1">Models compared</h5>
+    <p class="text-muted small mb-0">{{ models4|length }} kinds of model, from the simplest to the most powerful, were tested on the same records; the one marked "used by the website" was kept.</p></div>
   {% for c in models4 %}
   <div class="col-md-6 col-xl-3"><div class="card h-100 {{ 'border-primary' if c.key == dur.selected }}"><div class="card-body">
     <div class="d-flex justify-content-between align-items-start mb-2">
@@ -44,7 +76,7 @@
   {% set reg_chosen = (reg.tuned|selectattr('key', 'equalto', reg.selected)|list)[0] %}
   <div class="col-lg-6"><div class="card h-100"><div class="card-body">
     <h6><i class="fa-solid fa-triangle-exclamation me-1 text-warning"></i>Chance of failing: {{ dur.selected_label }}</h6>
-    <p class="small mb-2">{% if dur.selected == dur.best_tuned %}It had the best score of the four and is also the simplest to explain, so the choice was easy.
+    <p class="small mb-2">{% if dur.selected == dur.best_tuned %}It had the best score of the four and is also the simplest to explain.
       {% else %}{{ (dur.tuned|selectattr('key', 'equalto', dur.best_tuned)|list)[0].label }} scored a little higher, but the difference is too small to be real, so we chose the simpler model, which is also easier to explain.{% endif %}</p>
     <ul class="small mb-0">
       <li>Right about pass or fail for <strong>{{ (chosen.metrics.accuracy.mean * 100)|round|int }} out of 100</strong> course attempts.</li>
@@ -61,18 +93,6 @@
     </ul>
   </div></div></div>
 
-  <div class="col-12"><div class="alert alert-warning small mb-0">
-    These numbers come from <strong>simulated</strong> student records, not real UTAS students. They show the system works; they are not a promise about real results.
-  </div></div>
-
-  <div class="col-12">
-    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#techDetails" aria-expanded="false" aria-controls="techDetails">
-      <i class="fa-solid fa-flask me-1"></i>Show the full technical study (for staff and examiners)</button>
-  </div>
-</div>
-
-<div class="collapse" id="techDetails">
-<div class="row g-4 mt-1">
   <div class="col-12"><div class="card"><div class="card-body">
     <h5>How the model was chosen</h5>
     <p class="mb-2"><strong>{{ study.classification.planning.candidates|length }} candidate models</strong> were compared on

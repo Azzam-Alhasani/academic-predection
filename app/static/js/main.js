@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }));
 
   document.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(t => new bootstrap.Tooltip(t));
+  document.querySelectorAll('form[data-planner]').forEach(setUpPlanner);
   buildCharts();
 });
 
@@ -102,5 +103,45 @@ function buildCharts() {
       }
     }
     new Chart(canvas, { type, data: { labels, datasets }, options });
+  });
+}
+
+/**
+ * Semester planner: the course lists follow the selected major. Changing the major rebuilds every
+ * course list with that major's courses (plus the general ones) and clears choices that no longer fit.
+ */
+function setUpPlanner(form) {
+  const catalogue = JSON.parse(form.dataset.catalogue || '{}');
+  const major = form.querySelector('[data-planner-major]');
+  const note = form.querySelector('[data-planner-note]');
+  const selects = [...form.querySelectorAll('[data-planner-course]')];
+  if (!major) return;
+
+  major.addEventListener('change', () => {
+    const groups = catalogue[major.value] || [];
+    const allowed = new Set(groups.flatMap(g => g.courses.map(c => c.course_code)));
+    let cleared = 0;
+    selects.forEach(sel => {
+      const keep = sel.value;
+      while (sel.options.length > 1) sel.remove(1);          // keep the "- course n -" placeholder
+      sel.querySelectorAll('optgroup').forEach(g => g.remove());
+      groups.forEach(g => {
+        const og = document.createElement('optgroup');
+        og.label = g.label;
+        g.courses.forEach(c => og.append(new Option(`${c.course_name} (${c.credit_hours} cr)`, c.course_code)));
+        sel.append(og);
+      });
+      if (keep && allowed.has(keep)) sel.value = keep;
+      else if (keep) {
+        sel.value = '';
+        const att = sel.closest('.row').querySelector('input[type="number"]');
+        if (att) att.value = '';
+        cleared += 1;
+      }
+    });
+    if (note) {
+      note.textContent = cleared ? `${cleared} course${cleared > 1 ? 's were' : ' was'} removed because ${cleared > 1 ? 'they are' : 'it is'} not part of ${major.value}.` : '';
+      note.classList.toggle('d-none', !cleared);
+    }
   });
 }
